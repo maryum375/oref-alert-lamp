@@ -45,7 +45,18 @@ bool has(const std::vector<String>& v, const String& s) {
 }
 }  // namespace
 
+// Labels oref uses for alerts that are not tied to one place. They sit in the
+// official list under a single region but concern everyone, so they are never
+// offered for selection (web_ui.h hides them) and always trigger.
+char cfg::nationwideLevel(const String& area) {
+  if (area == "כל הארץ" || area == "ברחבי הארץ") return 'p';
+  if (area == "בחלק מהאזורים בארץ") return 's';  // "some areas": location unknown
+  return 0;
+}
+
 char Settings::levelOf(const String& area) const {
+  char nation = cfg::nationwideLevel(area);
+  if (nation) return nation;
   if (has(primary, area)) return 'p';
   if (has(secondary, area)) return 's';
   if (has(excluded, area)) return 0;

@@ -230,9 +230,10 @@ bool simulating() {
 // first area that really resolves to the level, so regions are exercised too
 static String sampleArea(char level) {
   const std::vector<String>& own = level == 'p' ? g_settings.primary : g_settings.secondary;
-  if (own.size()) return own[0];
+  for (const String& a : own) if (!cfg::nationwideLevel(a)) return a;
   for (int i = 0; i < AREAS_COUNT; i++) {
     String a = AREAS[i].label;
+    if (cfg::nationwideLevel(a)) continue;  // would always match and prove nothing
     if (a.indexOf('"') < 0 && g_settings.levelOf(a) == level) return a;
   }
   return "";

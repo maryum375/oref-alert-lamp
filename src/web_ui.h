@@ -135,7 +135,7 @@ function choices(){
   const o=[];if(!st)return o;
   for(const r of st.region_p||[])o.push(['כל '+r,'p']);for(const a of st.primary||[])o.push([a,'p']);
   for(const r of st.region_s||[])o.push(['כל '+r,'s']);for(const a of st.secondary||[])o.push([a,'s']);
-  return o;
+  return o.filter(([l])=>!NATION.includes(l));
 }
 let homeKey='';
 function drawHome(){
@@ -168,7 +168,8 @@ async function loadAreas(){
   if(!draft){draft=new Map();
     for(const r of st.region_p)draft.set('r:'+r,'p');for(const r of st.region_s)draft.set('r:'+r,'s');
     for(const a of st.primary)draft.set('a:'+a,'p');for(const a of st.secondary)draft.set('a:'+a,'s');
-    for(const a of st.excluded)draft.set('a:'+a,'');}
+    for(const a of st.excluded)draft.set('a:'+a,'');
+    for(const n of NATION)draft.delete('a:'+n);}
 }
 const regionLv=r=>draft.get('r:'+r)||'';
 const areaLv=a=>draft.has('a:'+a)?draft.get('a:'+a):regionLv(areas.region[a]);

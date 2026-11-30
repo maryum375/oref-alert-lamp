@@ -36,7 +36,8 @@ struct Settings {
   }
   bool isComplete() const { return hasWifi() && hasAreas(); }
 
-  // 'p' primary, 's' secondary, 0 = not selected
+  // 'p' primary, 's' secondary, 0 = not selected. Nationwide labels always
+  // match, whatever is selected or excluded.
   char levelOf(const String& area) const;
 };
 
@@ -47,5 +48,6 @@ void load();            // read everything from NVS
 bool save();            // write everything to NVS; false = something did not fit / failed
 void clearWifi();       // forget WiFi credentials only
 void factoryReset();    // wipe the whole namespace
+char nationwideLevel(const String& area);  // 'p' / 's', 0 = an ordinary area
 String dump();          // one-line summary for the serial log (never prints the password)
 }  // namespace cfg
