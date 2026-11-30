@@ -14,6 +14,12 @@ struct Settings {
   std::vector<String> primary;    // main areas   → urgent pattern
   std::vector<String> secondary;  // extra areas  → calmer pattern
 
+  // Whole regions (district names from areas_data), and single areas switched
+  // off inside a selected region. An explicit area choice beats its region.
+  std::vector<String> regionP;
+  std::vector<String> regionS;
+  std::vector<String> excluded;
+
   int ledPin   = 8;     // GPIO8 = onboard addressable RGB on ESP32-C6-DevKitC-1
   int ledCount = 1;
   int ledBri   = 40;    // percent, clamped by a power budget for long strips
@@ -25,18 +31,20 @@ struct Settings {
   int logLevel = 2;
 
   bool hasWifi() const { return ssid.length() > 0; }
-  bool hasAreas() const { return !primary.empty() || !secondary.empty(); }
+  bool hasAreas() const {
+    return !primary.empty() || !secondary.empty() || !regionP.empty() || !regionS.empty();
+  }
   bool isComplete() const { return hasWifi() && hasAreas(); }
 
-  bool isPrimary(const String& area) const;
-  bool isSecondary(const String& area) const;
+  // 'p' primary, 's' secondary, 0 = not selected
+  char levelOf(const String& area) const;
 };
 
 extern Settings g_settings;
 
 namespace cfg {
 void load();            // read everything from NVS
-void save();            // write everything to NVS
+bool save();            // write everything to NVS; false = something did not fit / failed
 void clearWifi();       // forget WiFi credentials only
 void factoryReset();    // wipe the whole namespace
 String dump();          // one-line summary for the serial log (never prints the password)

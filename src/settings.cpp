@@ -2,6 +2,8 @@
 
 #include <Preferences.h>
 
+#include "areas_data.h"
+
 Settings g_settings;
 
 namespace {
@@ -36,14 +38,26 @@ std::vector<String> split(const String& s) {
 
 }  // namespace
 
-bool Settings::isPrimary(const String& area) const {
-  for (const String& a : primary) if (a == area) return true;
+namespace {
+bool has(const std::vector<String>& v, const String& s) {
+  for (const String& a : v) if (a == s) return true;
   return false;
 }
+}  // namespace
 
-bool Settings::isSecondary(const String& area) const {
-  for (const String& a : secondary) if (a == area) return true;
-  return false;
+char Settings::levelOf(const String& area) const {
+  if (has(primary, area)) return 'p';
+  if (has(secondary, area)) return 's';
+  if (has(excluded, area)) return 0;
+  if (regionP.empty() && regionS.empty()) return 0;
+  for (int i = 0; i < AREAS_COUNT; i++) {
+    if (area != AREAS[i].label) continue;
+    String region = AREAS_DISTRICTS[AREAS[i].district];
+    if (has(regionP, region)) return 'p';
+    if (has(regionS, region)) return 's';
+    return 0;
+  }
+  return 0;
 }
 
 namespace cfg {
@@ -54,6 +68,9 @@ void load() {
   g_settings.pass      = prefs.getString("pass", "");
   g_settings.primary   = split(prefs.getString("primary", ""));
   g_settings.secondary = split(prefs.getString("secondary", ""));
+  g_settings.regionP   = split(prefs.getString("reg_p", ""));
+  g_settings.regionS   = split(prefs.getString("reg_s", ""));
+  g_settings.excluded  = split(prefs.getString("excl", ""));
   g_settings.ledPin    = prefs.getInt("led_pin", g_settings.ledPin);
   g_settings.ledCount  = prefs.getInt("led_count", g_settings.ledCount);
   g_settings.ledBri    = prefs.getInt("led_bri", g_settings.ledBri);
@@ -72,18 +89,27 @@ void load() {
   if (g_settings.logLevel > 3) g_settings.logLevel = 3;
 }
 
-void save() {
-  prefs.begin(NS, false);
-  prefs.putString("ssid", g_settings.ssid);
-  prefs.putString("pass", g_settings.pass);
-  prefs.putString("primary", join(g_settings.primary));
-  prefs.putString("secondary", join(g_settings.secondary));
-  prefs.putInt("led_pin", g_settings.ledPin);
-  prefs.putInt("led_count", g_settings.ledCount);
-  prefs.putInt("led_bri", g_settings.ledBri);
-  prefs.putInt("upd_int", g_settings.updateIntervalSec);
-  prefs.putInt("loglvl", g_settings.logLevel);
+bool save() {
+  const size_t NVS_STR_MAX = 3999;  // hard NVS limit per string (4000 incl. NUL)
+  const char* keys[] = {"ssid", "pass", "primary", "secondary", "reg_p", "reg_s", "excl"};
+  String vals[] = {g_settings.ssid, g_settings.pass, join(g_settings.primary),
+                   join(g_settings.secondary), join(g_settings.regionP),
+                   join(g_settings.regionS), join(g_settings.excluded)};
+  for (const String& v : vals) if (v.length() > NVS_STR_MAX) return false;  // nothing written
+
+  if (!prefs.begin(NS, false)) return false;
+  bool ok = true;
+  for (int i = 0; i < 7; i++) {
+    prefs.putString(keys[i], vals[i]);
+    if (prefs.getString(keys[i], "") != vals[i]) ok = false;  // read back: putString("") returns 0
+  }
+  ok &= prefs.putInt("led_pin", g_settings.ledPin) > 0;
+  ok &= prefs.putInt("led_count", g_settings.ledCount) > 0;
+  ok &= prefs.putInt("led_bri", g_settings.ledBri) > 0;
+  ok &= prefs.putInt("upd_int", g_settings.updateIntervalSec) > 0;
+  ok &= prefs.putInt("loglvl", g_settings.logLevel) > 0;
   prefs.end();
+  return ok;
 }
 
 void clearWifi() {
@@ -107,7 +133,8 @@ String dump() {
   if (ll < 0) ll = 0;
   if (ll > 3) ll = 3;
   String out = "ssid='" + g_settings.ssid + "' primary=" + String(g_settings.primary.size()) +
-               " secondary=" + String(g_settings.secondary.size()) + " led=GPIO" +
+               " secondary=" + String(g_settings.secondary.size()) + " regions=" +
+               String(g_settings.regionP.size() + g_settings.regionS.size()) + " led=GPIO" +
                String(g_settings.ledPin) + "x" + String(g_settings.ledCount) + "@" +
                String(g_settings.ledBri) + "% log=" + LEVEL_NAMES[ll];
   return out;  // never includes the password

@@ -14,7 +14,9 @@ LedMode g_mode = LedMode::OFF;
 LedMode g_forced = LedMode::OFF;
 bool g_forcedActive = false;
 uint32_t g_forcedUntil = 0;
-uint32_t g_bootUntil = 0;
+const uint32_t BOOT_FLASH_MS = 700;
+bool g_bootFlash = false;
+uint32_t g_bootAt = 0;
 
 uint32_t g_lastKey = 0;
 bool g_shownOnce = false;
@@ -70,7 +72,8 @@ void begin(int pin, int count, int briPercent) {
   strip->show();
 
   g_shownOnce = false;   // force the next update() to repaint the new driver
-  g_bootUntil = millis() + 700;  // white flash proves the LED path works
+  g_bootFlash = true;    // white flash proves the LED path works
+  g_bootAt = millis();
 }
 
 void setMode(LedMode m) { g_mode = m; }
@@ -96,7 +99,8 @@ void update() {
       m = g_forced;
     }
   }
-  if ((int32_t)(now - g_bootUntil) < 0) m = LedMode::BOOT;
+  if (g_bootFlash && (uint32_t)(now - g_bootAt) >= BOOT_FLASH_MS) g_bootFlash = false;
+  if (g_bootFlash) m = LedMode::BOOT;
 
   // Compute the frame; only push to the strip when something changed.
   uint32_t key = 0;
