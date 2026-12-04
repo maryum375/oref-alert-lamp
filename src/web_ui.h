@@ -77,6 +77,10 @@ details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;c
 details pre.log{height:auto;max-height:300px}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#14202B}
 a.back{min-height:44px;display:flex;align-items:center;color:#1F5FBF;font-weight:600}
+.conn{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
+.conn .dot{width:14px;height:14px;border-radius:50%;flex:0 0 auto}
+.conn.good{color:#0B6B5D}.conn.good .dot{background:#0B6B5D}
+.conn.bad{color:#B3121D}.conn.bad .dot{background:#B3121D}
 nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border-top:1px solid #D8DFE4}
 nav a{padding:22px 0;text-align:center;text-decoration:none;color:#14202B}
 nav a[aria-current]{font-weight:700;color:#1F5FBF}
@@ -263,7 +267,6 @@ async function refresh(){
   if(isSetup()){nav.hidden=true;return;}
   if(tab()==='home')drawHome();
 }
-function ago(ms){const s=Math.round(ms/1000);if(s<60)return 'לפני '+s+' שניות';const m=Math.round(s/60);if(m<60)return m===1?'לפני דקה':'לפני '+m+' דקות';const h=Math.round(m/60);return h===1?'לפני שעה':'לפני '+h+' שעות';}
 const RING='<svg aria-hidden="true" viewBox="0 0 208 208" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">';
 const DOTS='<circle cx="104" cy="104" r="88" stroke-width="14" stroke-dasharray="0 34.56"/>';
 const ART={calm:RING+DOTS+'<path d="M72 106l22 22 44-46" stroke-width="12"/></svg>',
@@ -279,9 +282,9 @@ function state(){
   if(!st.has_areas)return{k:'x',art:'off',big:'לא נבחרו אזורים',a:'המנורה לא תתריע',b:'בחרו אזורים בלשונית אזורים'};
   if(!a.data_ok){
     if(!a.ever_ok&&st.uptime_s<30)return{k:'',art:'off',big:'מתחבר…',a:'ממתין לנתונים מפיקוד העורף',b:''};
-    return{k:'x',art:'off',big:'אין נתונים',a:'המנורה לא תתריע עד שהחיבור יחזור',b:(a.ever_ok?'העדכון האחרון התקבל '+ago(a.last_success_ms_ago):'עדיין לא התקבלו נתונים')+'. עד אז השתמשו באפליקציית פיקוד העורף.'};
+    return{k:'x',art:'off',big:'אין נתונים',a:'המנורה לא תתריע עד שהחיבור יחזור',b:'עד אז השתמשו באפליקציית פיקוד העורף.'};
   }
-  return{k:'',art:'calm',big:'רגוע',a:'אין התרעות באזורים שלך',b:'מחובר לפיקוד העורף · עודכן '+ago(a.last_success_ms_ago),ok:1};
+  return{k:'',art:'calm',big:'רגוע',a:'אין התרעות באזורים שלך',b:'',ok:1};
 }
 function choices(){
   const o=[];if(!st)return o;
@@ -295,8 +298,14 @@ function drawHome(){
   const key=JSON.stringify([s,choices()]);if(key===homeKey&&view.dataset.tab==='home')return;homeKey=key;
   const hero=el('section.hero',{role:s.k?'alert':'status'});
   const art=el('div');art.innerHTML=ART[s.art];if(!s.k&&s.ok)art.style.color='#0B6B5D';if(s.k==='x')art.style.color='#7A4300';
-  hero.append(art,el('div.big',{},s.big),el('div',{},s.a||''),el(s.ok?'div.ok':'div.muted',{},s.b));
+  hero.append(art,el('div.big',{},s.big),el('div',{},s.a||''));
+  if(s.b)hero.append(el('div.muted',{},s.b));
   const kids=[el('h1.small',{},'מנורת התרעה'),hero];
+  // green only for data actually received; nothing while still starting up
+  if(st&&misses<2&&s.k!=='p'&&s.k!=='s'&&s.big!=='מתחבר…'){
+    const fresh=!!(st.alerts&&st.alerts.data_ok);
+    kids.push(el('div.conn'+(fresh?'.good':'.bad'),{},el('span.dot',{'aria-hidden':'true'}),fresh?'מחובר לפיקוד העורף':'תקלה בחיבור לפיקוד העורף'));
+  }
   if(s.k!=='p'&&s.k!=='s'){
     const c=choices();
     if(c.length){const card=el('section.card');c.slice(0,4).forEach(([l,v])=>card.append(el('div.row',{},el('span.muted',{},LV[v]),el('b',{},l))));
