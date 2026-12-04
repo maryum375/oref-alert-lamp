@@ -22,6 +22,10 @@ const uint32_t WIFI_TIMEOUT_MS = 20000;   // give up joining after 20 s → port
 const uint32_t WIFI_RETRY_MS = 15000;     // retry interval while disconnected
 const uint32_t WIFI_DOWN_TO_PORTAL_MS = 120000;  // unreachable for 2 min → portal
 const uint32_t STATUS_MS = 10000;
+// Portal opened because WiFi failed: keep trying the saved network.
+const uint32_t RECOVER_RETRY_MS = 30000;
+const uint32_t RECOVER_RETRY_BUSY_MS = 120000;  // a client is on the AP: retry less often
+const uint32_t RECOVER_BUSY_MAX_MS = 300000;    // ...but never hold monitoring off forever
 
 // Log tags (see log.h) – the bracketed prefix of the old Serial.println calls
 static const char* TAG_BOOT = "boot";
@@ -39,6 +43,9 @@ uint32_t wifiStartedAt = 0;
 uint32_t disconnectedSince = 0;
 uint32_t lastWifiRetryAt = 0;
 uint32_t lastStatusAt = 0;
+bool portalAutoRecover = false;
+uint32_t lastRecoverTryAt = 0;
+uint32_t recoveredSince = 0;
 
 void startWifi() {
   LOGI(TAG_WIFI, "connecting to '" + g_settings.ssid + "' …");
@@ -50,17 +57,24 @@ void startWifi() {
   led::setMode(LedMode::CONNECTING);
 }
 
-void startPortal(const char* reason) {
+void startPortal(const char* reason, bool autoRecover = false) {
+  portalAutoRecover = autoRecover;
+  lastRecoverTryAt = millis();
+  recoveredSince = 0;
   LOGI(TAG_PORTAL, String(reason));
   portal::begin();
   state = State::PORTAL;
   led::setMode(LedMode::PORTAL);
+  // Opened on demand: still join the saved network so alerts keep working.
+  if (g_settings.hasWifi() && WiFi.status() != WL_CONNECTED)
+    WiFi.begin(g_settings.ssid.c_str(), g_settings.pass.c_str());
 }
 
 void onWifiUp() {
   LOGI(TAG_WIFI, "connected, IP " + WiFi.localIP().toString() +
                      " RSSI " + String(WiFi.RSSI()) + " dBm");
   alerts::begin();
+  portalAutoRecover = false;
   disconnectedSince = 0;
   lastWifiRetryAt = 0;
   state = State::RUNNING;
@@ -70,6 +84,30 @@ void onWifiUp() {
     MDNS.addService("http", "tcp", 80);
     LOGI(TAG_MDNS, "http://alertlamp.local/");
   }
+}
+
+// Leave a failure-opened portal as soon as the saved network is back, so a slow
+// router after a power cut cannot leave the lamp unmonitored.
+void portalRecoverTick() {
+  if (!portalAutoRecover) return;
+  uint32_t now = millis();
+  bool busy = WiFi.softAPgetStationNum() > 0;
+
+  if (WiFi.status() == WL_CONNECTED && WiFi.SSID() == g_settings.ssid) {
+    if (!recoveredSince) recoveredSince = now ? now : 1;
+    if (busy && (uint32_t)(now - recoveredSince) < RECOVER_BUSY_MAX_MS) return;
+    LOGI(TAG_WIFI, "saved network is back - leaving the portal");
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    onWifiUp();
+    return;
+  }
+  recoveredSince = 0;
+  if (WiFi.status() == WL_CONNECTED) return;  // user is testing another network
+  if ((uint32_t)(now - lastRecoverTryAt) < (busy ? RECOVER_RETRY_BUSY_MS : RECOVER_RETRY_MS)) return;
+  lastRecoverTryAt = now;
+  LOGI(TAG_WIFI, "portal: retrying the saved network");
+  WiFi.begin(g_settings.ssid.c_str(), g_settings.pass.c_str());
 }
 
 void printStatus() {
@@ -122,7 +160,11 @@ void handleSerial() {
 // setup
 // ══════════════════════════════════════════════
 void setup() {
+  // Never let logging stall the lamp: if a USB host stops reading, a write would
+  // otherwise block for up to 2 s and delay alert polling.
+  Serial.setTxBufferSize(4096);
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
   delay(150);
   Serial.println();
   Serial.println("=== Homefront Alert Lamp v" FW_VERSION " ===");
@@ -132,6 +174,12 @@ void setup() {
   LOGI(TAG_CFG, cfg::dump());
   validateAreas("primary", g_settings.primary);
   validateAreas("secondary", g_settings.secondary);
+  for (const std::vector<String>* v : {&g_settings.regionP, &g_settings.regionS})
+    for (const String& r : *v) {
+      bool ok = false;
+      for (int i = 0; i < AREAS_DISTRICT_COUNT; i++) if (r == AREAS_DISTRICTS[i]) ok = true;
+      if (!ok) LOGW(TAG_CFG, "WARNING: region '" + r + "' is not in the official list and will never match!");
+    }
 
   led::begin(g_settings.ledPin, g_settings.ledCount, g_settings.ledBri);
   led::update();  // boot flash proves the LED wiring works
@@ -163,6 +211,12 @@ void loop() {
 
   if (portal::active()) {
     portal::tick();
+    portalRecoverTick();
+    // Keep protecting while the portal is open (needs a joined network).
+    alerts::tick();
+    if (alerts::primaryActive()) led::setMode(LedMode::ALERT_PRIMARY);
+    else if (alerts::secondaryActive() || alerts::preWarningActive()) led::setMode(LedMode::ALERT_SECONDARY);
+    else led::setMode(LedMode::PORTAL);
     ota::tick(false);   // manual "check now" only; never auto-install while configuring
     return;
   }
@@ -175,7 +229,7 @@ void loop() {
     } else if (now - wifiStartedAt > WIFI_TIMEOUT_MS) {
       // Don't wipe the credentials: bring the portal up so the user can
       // correct them (the previous firmware deleted them on failure).
-      startPortal("WiFi connection failed");
+      startPortal("WiFi connection failed", true);
     }
     return;
   }
@@ -185,7 +239,7 @@ void loop() {
     if (!disconnectedSince) disconnectedSince = now;
 
     if (now - disconnectedSince > WIFI_DOWN_TO_PORTAL_MS) {
-      startPortal("WiFi unreachable for 2 minutes");
+      startPortal("WiFi unreachable for 2 minutes", true);
       return;
     }
 

@@ -9,12 +9,19 @@ Adafruit_NeoPixel* strip = nullptr;
 int g_pin = 8;
 int g_count = 1;
 uint8_t g_bri = 255;
+int g_briPct = 100;
+
+// saved configuration to return to after a test with other values
+bool g_temp = false;
+int g_savedPin = 8, g_savedCount = 1, g_savedBri = 100;
 
 LedMode g_mode = LedMode::OFF;
 LedMode g_forced = LedMode::OFF;
 bool g_forcedActive = false;
 uint32_t g_forcedUntil = 0;
-uint32_t g_bootUntil = 0;
+const uint32_t BOOT_FLASH_MS = 700;
+bool g_bootFlash = false;
+uint32_t g_bootAt = 0;
 
 uint32_t g_lastKey = 0;
 bool g_shownOnce = false;
@@ -54,12 +61,15 @@ void paintAll(uint32_t color) {
 
 namespace led {
 
-void begin(int pin, int count, int briPercent) {
+void start(int pin, int count, int briPercent, bool flash) {
+  g_briPct = briPercent;
   g_pin = pin;
   g_count = count < 1 ? 1 : count;
   g_bri = powerBudget(g_count, briPercent);
 
   if (strip) {          // re-initialised at runtime (portal "test" with new values)
+    strip->clear();     // pixels latch their last colour: blank the old pin first
+    strip->show();
     delete strip;
     strip = nullptr;
   }
@@ -70,7 +80,19 @@ void begin(int pin, int count, int briPercent) {
   strip->show();
 
   g_shownOnce = false;   // force the next update() to repaint the new driver
-  g_bootUntil = millis() + 700;  // white flash proves the LED path works
+  g_bootFlash = flash;   // white flash proves the LED path works
+  g_bootAt = millis();
+}
+
+void begin(int pin, int count, int briPercent) {
+  g_temp = false;
+  start(pin, count, briPercent, true);
+}
+
+void beginTemporary(int pin, int count, int briPercent) {
+  if (!g_temp) { g_savedPin = g_pin; g_savedCount = g_count; g_savedBri = g_briPct; }
+  g_temp = true;
+  start(pin, count, briPercent, false);
 }
 
 void setMode(LedMode m) { g_mode = m; }
@@ -92,11 +114,17 @@ void update() {
   if (g_forcedActive) {
     if ((int32_t)(now - g_forcedUntil) >= 0) {
       g_forcedActive = false;
+      if (g_temp) {  // the test is over: back to the saved strip
+        g_temp = false;
+        start(g_savedPin, g_savedCount, g_savedBri, false);
+        return;
+      }
     } else {
       m = g_forced;
     }
   }
-  if ((int32_t)(now - g_bootUntil) < 0) m = LedMode::BOOT;
+  if (g_bootFlash && (uint32_t)(now - g_bootAt) >= BOOT_FLASH_MS) g_bootFlash = false;
+  if (g_bootFlash) m = LedMode::BOOT;
 
   // Compute the frame; only push to the strip when something changed.
   uint32_t key = 0;

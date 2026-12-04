@@ -5,12 +5,13 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include "areas_data.h"
 #include "log.h"
 #include "settings.h"
 
 namespace {
 
-const char* ALERTS_URL = "https://www.oref.org.il/WarningMessages/alert/alerts.json";
+const char* ALERTS_URL = "https://www.oref.org.il/warningMessages/alert/Alerts.json";
 const char* REFERER    = "https://www.oref.org.il/";
 
 const char* TAG = "alerts";
@@ -22,7 +23,9 @@ const uint32_t HOLD_MS = 10000;    // keep the lamp lit this long after the last
                                    // so one empty/failed poll cannot flicker it off
 
 uint32_t lastPollAt = 0;
-uint32_t simUntil = 0;             // real polling is paused until this time
+const uint32_t SIM_MS = 12000;
+bool simActive = false;            // real polling is paused while a simulation runs
+uint32_t simStartedAt = 0;         // elapsed-time based: survives millis() wrap
 String lastPrimaryArea;            // last configured area that actually matched
 String lastSecondaryArea;
 uint32_t lastPrimaryAt = 0;
@@ -38,6 +41,8 @@ int lastCode = 0;
 uint32_t lastLatency = 0;
 uint32_t lastPayloadBytes = 0;
 uint32_t lastSuccessAt = 0;
+bool everOk = false;               // at least one valid answer since boot
+const uint32_t DATA_STALE_MS = 25000;  // older than this = "no data" (a simulation pauses 12 s)
 bool lastParseOk = true;
 
 bool stillHolding(bool have, uint32_t at, uint32_t now) {
@@ -72,6 +77,8 @@ void poll() {
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
   http.setTimeout(HTTP_TIMEOUT_MS);
+  // oref has changed the path casing before and answers 302 for the old one.
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
 
   uint32_t t0 = millis();
   int code = http.GET();
@@ -81,7 +88,7 @@ void poll() {
   if (code != HTTP_CODE_OK) {
     failCount++;
     LOGW(TAG, "poll failed: HTTP " + String(code) + " (" + http.errorToString(code) +
-                  "), keeping previous state");
+              "), keeping previous state");
     http.end();
     return;  // keep previous state
   }
@@ -90,18 +97,23 @@ void poll() {
   http.end();
 
   lastPayloadBytes = payload.length();
-  lastSuccessAt = millis();
+  lastParseOk = false;
+  processPayload(payload);
+  if (lastParseOk) { lastSuccessAt = millis(); everOk = true; }
   LOGD(TAG, "poll ok: " + String(lastPayloadBytes) + " bytes in " + String(lastLatency) +
                 " ms");
-  processPayload(payload);
 }
 
 void processAlert(JsonObject alert, bool& p, bool& s, bool& pre) {
   int cat = readCat(alert);
-  if (cat >= 15 && cat < 100) return;  // drills (and drill all-clears) are not real
-  if (cat == 13) return;               // "האירוע הסתיים" – the areas listed are cleared,
-                                       // and they no longer appear as active alerts
-  bool isPre = (cat == 14);
+  // `cat` here is the matrix_id of oref's alertCategories.json, NOT the history id.
+  if (cat >= 100) return;              // 101+ = drills
+  bool isPre = false;
+  if (cat == 10) {                     // shared by "event ended" and "alerts expected"
+    String title = alert["title"].as<String>();
+    if (title.indexOf("הסתיים") >= 0 || title.indexOf("ניתן לצאת") >= 0) return;
+    isPre = true;                      // unrecognised updates warn rather than stay dark
+  }
 
   JsonArray data = alert["data"].as<JsonArray>();
   if (data.isNull()) return;
@@ -111,10 +123,11 @@ void processAlert(JsonObject alert, bool& p, bool& s, bool& pre) {
     area.trim();
     if (!area.length()) continue;
 
-    if (g_settings.isPrimary(area)) {
+    char lv = g_settings.levelOf(area);
+    if (lv == 'p') {
       if (isPre) pre = true; else p = true;
       lastPrimaryArea = area;
-    } else if (g_settings.isSecondary(area)) {
+    } else if (lv == 's') {
       if (isPre) pre = true; else s = true;
       lastSecondaryArea = area;
     }
@@ -190,7 +203,10 @@ void tick() {
   if (!g_settings.hasAreas()) return;
 
   uint32_t now = millis();
-  if ((int32_t)(now - lastPollAt) < (int32_t)POLL_MS) return;
+  // Drop expired holds so they cannot reappear when millis() wraps (49.7 days).
+  if (!stillHolding(havePrimary, lastPrimaryAt, now)) havePrimary = false;
+  if (!stillHolding(haveSecondary, lastSecondaryAt, now)) haveSecondary = false;
+  if ((uint32_t)(now - lastPollAt) < POLL_MS) return;
   lastPollAt = now;
   poll();
 }
@@ -206,34 +222,49 @@ bool secondaryActive() {
 bool preWarningActive() { return preWarning; }
 
 // ── serial test hooks ────────────────────────
-bool simulating() { return (int32_t)(millis() - simUntil) < 0; }
+bool simulating() {
+  if (simActive && (uint32_t)(millis() - simStartedAt) >= SIM_MS) simActive = false;
+  return simActive;
+}
+
+// first area that really resolves to the level, so regions are exercised too
+static String sampleArea(char level) {
+  const std::vector<String>& own = level == 'p' ? g_settings.primary : g_settings.secondary;
+  for (const String& a : own) if (!cfg::nationwideLevel(a)) return a;
+  for (int i = 0; i < AREAS_COUNT; i++) {
+    String a = AREAS[i].label;
+    if (cfg::nationwideLevel(a)) continue;  // would always match and prove nothing
+    if (a.indexOf('"') < 0 && g_settings.levelOf(a) == level) return a;
+  }
+  return "";
+}
 
 void simulatePrimary() {
-  if (!g_settings.primary.size()) {
+  String area = sampleArea('p');
+  if (!area.length()) {
     LOGW(TAG_SIM, "no PRIMARY area configured – nothing to match");
     return;
   }
-  String area = g_settings.primary[0];
-  simUntil = millis() + 12000;
+  simActive = true; simStartedAt = millis();
   LOGI(TAG_SIM, "injecting primary alert for '" + area + "'");
   processPayload("[{\"id\":\"sim\",\"cat\":\"1\",\"title\":\"TEST\",\"data\":[\"" + area +
                  "\"],\"desc\":\"\"}]");
 }
 
 void simulateSecondary() {
-  if (!g_settings.secondary.size()) {
+  String area = sampleArea('s');
+  if (!area.length()) {
     LOGW(TAG_SIM, "no SECONDARY area configured – nothing to match");
     return;
   }
-  String area = g_settings.secondary[0];
-  simUntil = millis() + 12000;
+  simActive = true; simStartedAt = millis();
   LOGI(TAG_SIM, "injecting secondary alert for '" + area + "'");
   processPayload("[{\"id\":\"sim\",\"cat\":\"1\",\"title\":\"TEST\",\"data\":[\"" + area +
                  "\"],\"desc\":\"\"}]");
 }
 
 void clearSimulation() {
-  simUntil = 0;
+  simActive = false;
   havePrimary = false;
   haveSecondary = false;
   preWarning = false;
@@ -251,6 +282,8 @@ String status() {
   doc["payload_bytes"] = lastPayloadBytes;
   doc["parse_ok"] = lastParseOk;
   doc["last_success_ms_ago"] = lastSuccessAt ? (millis() - lastSuccessAt) : 0;
+  doc["ever_ok"] = everOk;
+  doc["data_ok"] = everOk && (uint32_t)(millis() - lastSuccessAt) < DATA_STALE_MS;
   doc["primary"] = primaryActive();
   doc["secondary"] = secondaryActive();
   doc["prewarning"] = preWarningActive();
