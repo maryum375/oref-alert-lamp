@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include "led.h"
+
 // ──────────────────────────────────────────────
 // Pikud HaOref (Home Front Command) alert poller.
 // Endpoint: https://www.oref.org.il/WarningMessages/alert/alerts.json
@@ -23,6 +25,13 @@ bool simulating();
 bool primaryActive();    // a configured main area is under alert
 bool secondaryActive();  // a configured secondary area is under alert
 bool preWarningActive(); // cat 14 – "alerts expected shortly"
+
+// Fresh, valid data from Pikud HaOref within the last 25 s.
+bool dataOk();
+
+// What the lamp should show in normal operation: an alert wins, then
+// missing data (steady orange), else off.
+LedMode lampMode();
 
 String status();  // diagnostics as JSON (used by the portal /status route)
 

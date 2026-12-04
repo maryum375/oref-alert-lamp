@@ -17,6 +17,7 @@ enum class LedMode {
   ALERT_SECONDARY,  // slow amber breathing – secondary areas
   TEST,             // white pixel walk     – wiring / pixel-count check
   UPDATING,         // spinning rainbow     – firmware update in progress
+  NO_DATA,          // steady orange        – no fresh data from Pikud HaOref
 };
 
 namespace led {

@@ -273,6 +273,15 @@ void clearSimulation() {
   LOGI(TAG_SIM, "cleared");
 }
 
+bool dataOk() { return everOk && (uint32_t)(millis() - lastSuccessAt) < DATA_STALE_MS; }
+
+LedMode lampMode() {
+  if (primaryActive()) return LedMode::ALERT_PRIMARY;
+  if (secondaryActive() || preWarningActive()) return LedMode::ALERT_SECONDARY;
+  if (!dataOk()) return LedMode::NO_DATA;  // includes: no areas selected, so nothing is polled
+  return LedMode::OFF;
+}
+
 String status() {
   JsonDocument doc;
   doc["polls"] = pollCount;
@@ -283,7 +292,7 @@ String status() {
   doc["parse_ok"] = lastParseOk;
   doc["last_success_ms_ago"] = lastSuccessAt ? (millis() - lastSuccessAt) : 0;
   doc["ever_ok"] = everOk;
-  doc["data_ok"] = everOk && (uint32_t)(millis() - lastSuccessAt) < DATA_STALE_MS;
+  doc["data_ok"] = dataOk();
   doc["primary"] = primaryActive();
   doc["secondary"] = secondaryActive();
   doc["prewarning"] = preWarningActive();

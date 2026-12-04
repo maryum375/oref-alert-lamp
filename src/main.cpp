@@ -248,7 +248,7 @@ void loop() {
       LOGW(TAG_WIFI, "lost – reconnecting…");
       WiFi.reconnect();
     }
-    led::setMode(LedMode::CONNECTING);
+    led::setMode(alerts::lampMode());  // an alert still being held, else steady orange
     return;
   }
   if (disconnectedSince) LOGI(TAG_WIFI, "reconnected, IP " + WiFi.localIP().toString());
@@ -258,13 +258,7 @@ void loop() {
   alerts::tick();
   ota::tick();   // may block for the duration of a download, then reboot
                  // (it drives LedMode::UPDATING itself and aborts on alerts)
-  if (alerts::primaryActive()) {
-    led::setMode(LedMode::ALERT_PRIMARY);
-  } else if (alerts::secondaryActive() || alerts::preWarningActive()) {
-    led::setMode(LedMode::ALERT_SECONDARY);
-  } else {
-    led::setMode(LedMode::OFF);
-  }
+  led::setMode(alerts::lampMode());
 
   if (now - lastStatusAt >= STATUS_MS) {
     lastStatusAt = now;

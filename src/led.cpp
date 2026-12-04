@@ -175,6 +175,12 @@ void update() {
       break;
     }
 
+    case LedMode::NO_DATA:
+      // steady: the alert patterns all move, so it cannot be mistaken for one
+      color = scaled(255, 80, 0, 255);
+      key = 9;
+      break;
+
     case LedMode::UPDATING:
       // rainbow sweeping around the ring (~1 revolution / second);
       // a single pixel just cycles through the hues.
