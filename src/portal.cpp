@@ -372,12 +372,12 @@ void handleTestFor(WebServer& srv) {
     int count = constrain(srv.arg("count").toInt(), 1, 1024);
     int bri = constrain(srv.arg("bri").toInt(), 1, 100);
     if (pin != g_settings.ledPin || count != g_settings.ledCount || bri != g_settings.ledBri) {
-      led::begin(pin, count, bri);  // re-init the driver with the form's values
+      led::beginTemporary(pin, count, bri);  // the form's values, reverted when the test ends
     }
   } else if (srv.hasArg("bri")) {
     // brightness-only preview (settings page): keep the saved pin/count
     int bri = constrain(srv.arg("bri").toInt(), 1, 100);
-    if (bri != g_settings.ledBri) led::begin(g_settings.ledPin, g_settings.ledCount, bri);
+    if (bri != g_settings.ledBri) led::beginTemporary(g_settings.ledPin, g_settings.ledCount, bri);
   }
 
   String m = srv.arg("m");
@@ -416,241 +416,6 @@ void handleNotFound() {
   web.send(302, "text/plain", "");
 }
 
-// ──────────────────────────────────────────────
-// Shared stylesheet + helpers (served once, used by all portal pages)
-// ──────────────────────────────────────────────
-
-const char STYLE_CSS[] PROGMEM = R"CSS(*{box-sizing:border-box}
-body{font-family:system-ui,"Segoe UI",Arial,sans-serif;margin:0;background:#f5f6f8;color:#1b1f24;direction:rtl}
-header{background:#171a1f;color:#fff;padding:13px 16px;display:flex;justify-content:space-between;align-items:center}
-header .tag{font-size:12px;background:#2f6fed;border-radius:10px;padding:2px 9px;margin-inline-start:8px}
-main{max-width:760px;margin:0 auto;padding:12px}
-section{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:14px;margin-bottom:12px}
-h2{font-size:16px;margin:0 0 10px}
-label{display:block;font-size:13px;color:#66707b;margin:8px 0 3px}
-input,select{width:100%;padding:9px;border:1px solid #ccd2d9;border-radius:6px;font-size:15px}
-input[type=range]{padding:0}
-button{padding:10px 14px;border:0;border-radius:6px;background:#2f6fed;color:#fff;font-size:15px;cursor:pointer}
-button:disabled{opacity:.5}
-.ghost{background:#e9edf2;color:#222}
-a.ghost{display:inline-block;padding:10px 14px;border-radius:6px;background:#e9edf2;color:#222;font-size:15px;text-decoration:none}
-.danger{background:#e63946}
-.grid{display:flex;gap:8px}.grid>div{flex:1}
-#list{max-height:52vh;overflow:auto;border:1px solid #e6e9ee;border-radius:8px;padding:6px;background:#fbfcfd}
-details{border-bottom:1px solid #eceff3;padding:4px 2px}
-summary{cursor:pointer;font-weight:700;padding:5px 2px}
-.row{display:flex;gap:8px;align-items:center;padding:5px 4px}
-.row input[type=checkbox]{width:18px;height:18px;flex:0 0 auto}
-.row span{flex:1;font-size:15px}
-.row select{width:104px;flex:0 0 auto}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.msg{min-height:20px;margin-top:10px;font-size:14px;color:#0a7a32}
-.err{color:#c1121f}
-pre{font-size:13px;white-space:pre-wrap;background:#f7f8fa;border:1px solid #e6e9ee;border-radius:8px;padding:8px;max-height:220px;overflow:auto;direction:ltr;text-align:left}
-.hint{font-size:13px;color:#66707b}
-.step{display:none}
-.step.open{display:block}
-.cnt{font-size:13px;color:#66707b;margin-top:6px}
-/* sidebar layout (settings page) */
-.layout{display:flex;gap:12px;align-items:flex-start}
-.side{flex:0 0 190px;background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:8px}
-.side button{display:block;width:100%;text-align:right;background:none;color:#1b1f24;padding:10px;margin-bottom:4px;border-radius:6px;font-size:15px;cursor:pointer}
-.side button.on{background:#2f6fed;color:#fff}
-.side hr{border:0;border-top:1px solid #eceff3;margin:8px 2px}
-.side .danger{background:#e63946;color:#fff;text-align:center}
-.content{flex:1;min-width:0}
-@media (max-width:620px){.layout{flex-direction:column}.side{flex:0 0 auto;width:100%;display:flex;gap:6px;flex-wrap:wrap}.side button{margin:0;width:auto}}
-)CSS";
-
-void handleStyleCss() {
-  (*g_srv).send_P(200, "text/css; charset=utf-8", STYLE_CSS);
-}
-
-// ──────────────────────────────────────────────
-// Page 3 – internal development / troubleshooting page.
-// Never linked from any other page; reachable only by typing /dev.
-// ──────────────────────────────────────────────
-
-const char DEV_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
-<html lang="he"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>פנימי – פיתוח</title>
-<link rel="stylesheet" href="/style.css">
-</head><body>
-<header><b>⚙ עמוד פנימי – פיתוח ותחזוקה</b><span id="ver" class="hint"></span></header>
-<main>
-
-<section>
- <h2>סטטוס חי</h2>
- <pre id="raw">…</pre>
- <div class="hint" id="otainfo"></div>
-</section>
-
-<section>
- <h2>נורית</h2>
- <div class="grid">
-  <div><label>GPIO</label><input id="pin"></div>
-  <div><label>פיקסלים</label><input id="count"></div>
-  <div><label>בהירות</label><input id="bri"></div>
- </div>
- <div class="actions">
-  <button onclick="t('primary')">דפוס ראשי</button>
-  <button onclick="t('secondary')">דפוס משני</button>
-  <button onclick="t('pixels')">פיקסלים</button>
-  <button onclick="t('off')">כבה</button>
-  <button onclick="saveDev()">שמירה</button>
- </div>
- <div class="msg" id="dmsg"></div>
-</section>
-
-<section>
- <h2>דימוי התרעה</h2>
- <div class="actions">
-  <button onclick="sim('p')">הזרקת ראשית</button>
-  <button onclick="sim('s')">הזרקת משנית</button>
-  <button class="ghost" onclick="sim('c')">ניקוי</button>
- </div>
-</section>
-
-<section>
- <h2>עדכוני קושחה</h2>
- <label>מרווח בדיקה (שניות, 0 = כבוי)</label>
- <input id="upd_int">
- <div class="actions">
-  <button onclick="saveDev()">שמירה</button>
-  <button class="ghost" onclick="updcheck()">בדיקה עכשיו</button>
- </div>
- <div class="msg" id="umsg"></div>
-</section>
-
-<section>
- <h2>לוג חי</h2>
- <label>רמת תיעוד (נשמרת במכשיר)</label>
- <select id="loglvl" onchange="saveDev()">
-  <option value="0">ERROR</option>
-  <option value="1">WARN</option>
-  <option value="2">INFO</option>
-  <option value="3">DEBUG</option>
- </select>
- <div class="actions">
-  <button class="ghost" id="pauseBtn" onclick="togglePause()">השהיה</button>
-  <button class="ghost" onclick="clearLog()">ניקוי</button>
-  <a class="ghost" href="/logs.txt" download="alert-lamp.log">הורדה</a>
- </div>
- <pre id="logview" style="max-height:340px"></pre>
- <div class="hint" id="logstat"></div>
- <div class="msg" id="gmsg"></div>
-</section>
-
-<section>
- <h2>פעולות</h2>
- <div class="actions">
-  <button class="ghost" onclick="restart()">הפעלה מחדש</button>
-  <button class="danger" onclick="doReset()">איפוס מוחלט</button>
- </div>
-</section>
-
-</main>
-<script>
-const $=s=>document.querySelector(s);
-const jget=async u=>(await fetch(u,{cache:'no-store'})).json();
-function msg(el,t,err){el.textContent=t||'';el.className='msg'+(err?' err':'');}
-function jurl(d){return new URLSearchParams(d);}
-
-async function refresh(){
-  try{
-    const st=await jget('/status');
-    $('#ver').textContent='v'+st.version;
-    $('#raw').textContent=JSON.stringify(st,null,1);
-    if(!($('#pin').matches(':focus')||$('#count').matches(':focus')||$('#bri').matches(':focus')||$('#upd_int').matches(':focus')||$('#loglvl').matches(':focus'))){
-      $('#pin').value=st.led_pin;$('#count').value=st.led_count;$('#bri').value=st.led_bri;
-      $('#upd_int').value=st.update_interval;
-      if(typeof st.log_level==='number')$('#loglvl').value=st.log_level;
-    }
-    const o=st.ota||{};
-    if(o.updating)$('#otainfo').textContent='מתקין גרסה '+o.latest+'…';
-    else if(o.last_error)$('#otainfo').textContent='עדכון: שגיאה – '+o.last_error;
-    else if(o.latest)$('#otainfo').textContent='עדכון: נוכחי '+o.current+' · אחרון='+o.latest+(o.latest!==o.current?' (זמין)':' (מעודכן)');
-  }catch(e){}
-}
-async function t(m){try{await fetch('/test?m='+m+'&pin='+$('#pin').value+'&count='+$('#count').value+'&bri='+$('#bri').value);}catch(e){}}
-async function sim(m){try{await fetch('/sim',{method:'POST',body:jurl({m})});}catch(e){}}
-async function saveDev(){
-  try{
-    const r=await fetch('/savedev',{method:'POST',body:jurl({pin:$('#pin').value,count:$('#count').value,bri:$('#bri').value,upd_int:$('#upd_int').value,loglevel:$('#loglvl').value})});
-    const t=r.ok?'נשמר':'השמירה נכשלה';
-    msg($('#dmsg'),t,!r.ok);msg($('#umsg'),t,!r.ok);msg($('#gmsg'),t,!r.ok);
-  }catch(e){msg($('#dmsg'),'שגיאה בשמירה','err');}
-}
-
-// ── live log: 1 s short-poll of /logs.json?since=<lastSeq> ──
-let lastSeq=0,logPaused=false;
-function logLineText(l){return '['+l.t+'ms] '+l.lv+' '+(l.tag?l.tag+': ':'')+l.msg;}
-async function pollLog(){
-  if(logPaused)return;
-  try{
-    const d=await jget('/logs.json?since='+lastSeq);
-    if(typeof d.seq==='number')lastSeq=d.seq;
-    const v=$('#logview');
-    const atBottom=v.scrollTop+v.clientHeight>=v.scrollHeight-4;
-    if(d.dropped>0){
-      const dr=document.createElement('div');
-      dr.textContent='… '+d.dropped+' שורות נמחקו מהמאגר …';
-      v.appendChild(dr);
-    }
-    (d.lines||[]).forEach(l=>{
-      const div=document.createElement('div');
-      div.textContent=logLineText(l);
-      v.appendChild(div);
-    });
-    while(v.childNodes.length>300)v.removeChild(v.firstChild);
-    if(atBottom)v.scrollTop=v.scrollHeight;
-    $('#logstat').textContent='שורות: '+v.childNodes.length+' · מספר אחרון: '+lastSeq;
-  }catch(e){}
-}
-function togglePause(){
-  logPaused=!logPaused;
-  $('#pauseBtn').textContent=logPaused?'המשך':'השהיה';
-  if(!logPaused)pollLog();
-}
-async function clearLog(){
-  try{await fetch('/logclear',{method:'POST'});}catch(e){}
-  $('#logview').textContent='';
-  lastSeq=0;
-  $('#logstat').textContent='';
-}
-async function updcheck(){
-  msg($('#umsg'),'בודק…');
-  try{
-    await fetch('/updcheck',{method:'POST'});
-    for(let i=0;i<30;i++){
-      await new Promise(r=>setTimeout(r,1000));
-      const st=await jget('/status');
-      const o=st.ota||{};
-      if(o.checks>0&&o.checked_ms_ago<5000){
-        if(o.updating){msg($('#umsg'),'מתקין גרסה '+o.latest+'…');return;}
-        if(o.last_error){msg($('#umsg'),'שגיאה: '+o.last_error,'err');return;}
-        msg($('#umsg'),o.latest&&(o.latest!==o.current)?('זמין גרסה '+o.latest):('מעודכן: '+o.current));
-        refresh();return;
-      }
-    }
-    msg($('#umsg'),'הבדיקה נמשכת זמן מה','err');
-  }catch(e){msg($('#umsg'),'הבדיקה לא יצאה לפועל','err');}
-}
-async function restart(){
-  if(!confirm('להפעיל מחדש?'))return;
-  try{await fetch('/restart',{method:'POST'});}catch(e){}
-}
-async function doReset(){
-  if(!confirm('לאפס את המכשיר? כל ההגדרות יימחקו.'))return;
-  try{await fetch('/reset',{method:'POST'});}catch(e){}
-}
-refresh();setInterval(refresh,3000);
-pollLog();setInterval(pollLog,1000);
-</script>
-</body></html>)HTML";
-
 void sendAsset(const char* type, const char* body) {
   (*g_srv).sendHeader("Cache-Control", "no-cache");  // never mix assets of two firmware versions
   (*g_srv).send_P(200, type, body);
@@ -659,9 +424,8 @@ void handleUi() { sendAsset("text/html; charset=utf-8", UI_HTML); }
 void handleAppCss() { sendAsset("text/css; charset=utf-8", UI_CSS); }
 void handleAppJs() { sendAsset("application/javascript; charset=utf-8", UI_JS); }
 
-void handleDev() {
-  (*g_srv).send_P(200, "text/html; charset=utf-8", DEV_HTML);
-}
+void handleDev() { sendAsset("text/html; charset=utf-8", DEV_HTML); }
+void handleDevJs() { sendAsset("application/javascript; charset=utf-8", DEV_JS); }
 
 }  // namespace
 
@@ -685,7 +449,7 @@ static void registerRoutes(WebServer& s) {
   s.on("/test", handleTest);
   // internal page
   s.on("/dev", HTTP_GET, handleDev);
-  s.on("/style.css", HTTP_GET, handleStyleCss);
+  s.on("/dev.js", HTTP_GET, handleDevJs);
   s.on("/savedev", HTTP_POST, handleSaveDev);
   s.on("/logs.json", HTTP_GET, handleLogsJson);
   s.on("/logs.txt", HTTP_GET, handleLogsTxt);

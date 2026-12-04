@@ -37,7 +37,7 @@ button.danger{border-color:#B3121D;color:#B3121D}
 button.link{border:0;background:none;color:#1F5FBF;min-height:44px;padding:0 8px}
 button.add{border:2px dashed #1F5FBF;background:none;color:#1F5FBF;min-height:56px}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:15px;font-weight:600}
-input[type=text],input[type=search],input[type=password]{width:100%;min-height:48px;padding:0 14px;border:1px solid #8996A0;border-radius:12px;background:#fff;font-weight:400;font-size:16px}
+input[type=text],input[type=search],input[type=password],input[type=number]{width:100%;min-height:48px;padding:0 14px;border:1px solid #8996A0;border-radius:12px;background:#fff;font-weight:400;font-size:16px}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:#1F5FBF}
 label.chk{display:flex;align-items:center;gap:10px;min-height:44px}
 label.chk input{width:22px;height:22px;margin:0;accent-color:#1F5FBF}
@@ -69,6 +69,14 @@ button.on{background:#1F5FBF;color:#fff}
 .hero svg{width:208px;height:208px;max-width:60vw}
 .hero .big{font-size:34px;font-weight:700;line-height:1.2}
 .bar{position:sticky;bottom:72px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;background:#F1F4F6}
+.two,.four{display:grid;gap:6px}.two{grid-template-columns:repeat(2,minmax(0,1fr))}.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.four button{padding:0}
+.kv{padding:6px 0;border-bottom:1px solid #EEF1F3}.kv:last-child{border-bottom:0}.kv b{text-align:left;overflow-wrap:anywhere}
+pre.log{margin:0;height:300px;overflow:auto;padding:10px;border-radius:10px;background:#14202B;color:#E8EDF1;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#1F5FBF;font-weight:600}
+details pre.log{height:auto;max-height:300px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#14202B}
+a.back{min-height:44px;display:flex;align-items:center;color:#1F5FBF;font-weight:600}
 nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border-top:1px solid #D8DFE4}
 nav a{padding:22px 0;text-align:center;text-decoration:none;color:#14202B}
 nav a[aria-current]{font-weight:700;color:#1F5FBF}
@@ -77,6 +85,150 @@ body.s{background:#8A4B00;color:#fff}
 body.p .muted,body.s .muted{color:#fff}
 body.x .big{color:#7A4300}
 )CSS";
+
+const char DEV_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
+<html lang="he" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מנורת התרעה · פיתוח</title>
+<link rel="stylesheet" href="/app.css">
+</head><body>
+<main>
+<div class="row"><h1>כלי פיתוח</h1><a class="back" href="/">לעמוד הראשי</a></div>
+<div class="muted">עמוד פנימי לבדיקות ותחזוקה. שינויים כאן משפיעים על המנורה מיד.</div>
+
+<section class="card" aria-labelledby="h-st">
+<h2 id="h-st">מצב</h2>
+<div id="kv"></div>
+<details><summary>כל הנתונים (JSON)</summary><pre id="raw" class="log" dir="ltr"></pre></details>
+</section>
+
+<section class="card" aria-labelledby="h-led">
+<h2 id="h-led">נורית</h2>
+<div class="three">
+<label class="f">GPIO<input id="pin" type="number" inputmode="numeric" min="0" max="30"></label>
+<label class="f">פיקסלים<input id="count" type="number" inputmode="numeric" min="1" max="1024"></label>
+<label class="f">בהירות %<input id="bri" type="number" inputmode="numeric" min="1" max="100"></label>
+</div>
+<div class="muted">הבדיקה משתמשת בערכים שבשדות לכמה שניות, ואז חוזרת להגדרה השמורה.</div>
+<div class="two">
+<button type="button" class="p" data-test="primary">דפוס ראשי</button>
+<button type="button" class="s" data-test="secondary">דפוס משני</button>
+<button type="button" data-test="pixels">פיקסלים</button>
+<button type="button" data-test="off">כבוי</button>
+</div>
+<button type="button" class="main" id="saveLed">שמירת הגדרות הנורית</button>
+<div class="muted" role="status" id="ledMsg"></div>
+</section>
+
+<section class="card" aria-labelledby="h-sim">
+<h2 id="h-sim">דימוי התרעה</h2>
+<div class="muted">מזריק התרעה דרך קוד ההתאמה האמיתי ל־12 שניות. בזמן הזה המנורה לא בודקת התרעות אמיתיות.</div>
+<div class="three">
+<button type="button" class="p" data-sim="p">ראשית</button>
+<button type="button" class="s" data-sim="s">משנית</button>
+<button type="button" data-sim="c">ניקוי</button>
+</div>
+<div class="muted" role="status" id="simMsg"></div>
+</section>
+
+<section class="card" aria-labelledby="h-upd">
+<h2 id="h-upd">עדכוני קושחה</h2>
+<label class="f">מרווח בדיקה בשניות (0 = כבוי, מינימום 60)<input id="upd" type="number" inputmode="numeric" min="0" max="86400"></label>
+<div class="two">
+<button type="button" id="saveUpd">שמירה</button>
+<button type="button" id="checkUpd">בדיקה עכשיו</button>
+</div>
+<div class="muted" role="status" id="updMsg"></div>
+</section>
+
+<section class="card" aria-labelledby="h-log">
+<h2 id="h-log">לוג חי</h2>
+<div class="f" id="lvlLabel">רמת תיעוד (נשמרת במכשיר)</div>
+<div class="four" role="group" aria-labelledby="lvlLabel" id="lvl"></div>
+<pre class="log" id="log" dir="ltr" tabindex="0" aria-label="לוג"></pre>
+<div class="muted" role="status" id="logMsg"></div>
+<div class="three">
+<button type="button" id="pause">השהיה</button>
+<button type="button" id="clear">ניקוי</button>
+<a class="btn" href="/logs.txt" download="alert-lamp.log">הורדה</a>
+</div>
+</section>
+
+<section class="card" aria-labelledby="h-act">
+<h2 id="h-act">פעולות</h2>
+<button type="button" id="restart">הפעלה מחדש</button>
+<button type="button" class="danger" id="reset">איפוס מוחלט</button>
+<div class="muted" role="status" id="actMsg"></div>
+</section>
+</main>
+<script src="/dev.js"></script>
+</body></html>)HTML";
+
+const char DEV_JS[] PROGMEM = R"JS('use strict';
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function req(u,body,ms){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||9000);
+  try{return await fetch(u,body?{method:'POST',body:new URLSearchParams(body),signal:c.signal}:{cache:'no-store',signal:c.signal});}finally{clearTimeout(t);}}
+async function post(u,body,msg,okText){
+  try{const r=await req(u,body);msg.textContent=r.ok?okText:((await r.text())||'נכשל');return r.ok;}
+  catch(e){msg.textContent='אין תשובה מהמנורה';return false;}}
+// two taps instead of a browser dialog, as on the settings page
+function twoTap(b,second,run){const first=b.textContent;let armed=0;
+  b.onclick=()=>{if(!armed){armed=1;b.textContent=second;setTimeout(()=>{armed=0;b.textContent=first;},5000);return;}armed=0;b.textContent=first;run();};}
+// fields the user has touched are never overwritten by the status refresh
+const edited=new Set();
+for(const id of['pin','count','bri','upd'])$(id).addEventListener('input',()=>edited.add(id));
+const fill=(id,v)=>{if(!edited.has(id)&&document.activeElement!==$(id))$(id).value=v;};
+const LV=['ERROR','WARN','INFO','DEBUG'];let st=null,lvl=-1;
+function ago(ms){const s=Math.round(ms/1000);return s<60?s+' שניות':s<3600?Math.round(s/60)+' דקות':Math.round(s/3600)+' שעות';}
+function up(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' ימים ':'')+h+' שעות '+m+' דקות';}
+function row(k,v,cls){const r=document.createElement('div');r.className='row kv';const a=document.createElement('span');a.className='muted';a.textContent=k;
+  const b=document.createElement('b');b.textContent=v;if(cls)b.className=cls;b.dir='auto';r.append(a,b);return r;}
+async function refresh(){
+  try{st=await (await req('/status')).json();}catch(e){$('kv').replaceChildren(row('מצב','אין תשובה מהמנורה','err'));return;}
+  const a=st.alerts||{},o=st.ota||{};
+  const alert=a.primary?'התרעה ראשית':a.secondary?'התרעה משנית':a.prewarning?'התרעה מקדימה':'אין';
+  $('kv').replaceChildren(
+    row('גרסה',st.version),row('זמן פעולה',up(st.uptime_s)),row('מצב עבודה',st.mode==='portal'?'נקודת גישה פתוחה':'רגיל'),
+    row('WiFi',st.wifi_status===3?st.sta_ssid:'לא מחובר',st.wifi_status===3?'':'err'),row('עוצמת אות',st.rssi+' dBm'),row('כתובת',st.ip),
+    row('נתונים מפיקוד העורף',a.data_ok?'תקין · לפני '+ago(a.last_success_ms_ago):'אין נתונים',a.data_ok?'ok':'err'),
+    row('בדיקות / כשלים',a.polls+' / '+a.fails+' · HTTP '+a.http),row('התרעה',alert+(a.sim?' (בדיקה)':''),a.primary||a.secondary||a.prewarning?'err':''),
+    row('עדכון',o.updating?'מתקין '+o.latest:o.last_error?'שגיאה: '+o.last_error:(o.latest||'?')+(o.latest&&o.latest!==o.current?' זמין':' · מעודכן'),o.last_error?'err':''),
+    row('זיכרון פנוי',Math.round(st.heap/1024)+' KB'));
+  $('raw').textContent=JSON.stringify(st,null,1);
+  fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);fill('upd',st.update_interval);
+  if(st.log_level!==lvl){lvl=st.log_level;drawLvl();}
+}
+function drawLvl(){$('lvl').replaceChildren(...LV.map((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;
+  b.setAttribute('aria-pressed',i===lvl);if(i===lvl)b.className='on';
+  b.onclick=async()=>{if(await post('/savedev',{loglevel:i},$('logMsg'),'רמת התיעוד נשמרה: '+n)){lvl=i;drawLvl();}};return b;}));}
+const led=()=>({pin:$('pin').value,count:$('count').value,bri:$('bri').value});
+document.querySelectorAll('[data-test]').forEach(b=>b.onclick=()=>post('/test?'+new URLSearchParams({m:b.dataset.test,...led()}),null,$('ledMsg'),'בודק: '+b.textContent));
+$('saveLed').onclick=async()=>{const v=led();
+  if(st&&+v.pin!==st.led_pin&&!confirm('לשנות את ה־GPIO ל־'+v.pin+'? אם הנורית לא מחוברת אליו, היא לא תאיר בהתרעות.'))return;
+  if(await post('/savedev',v,$('ledMsg'),'נשמר: GPIO '+v.pin+' · '+v.count+' פיקסלים · '+v.bri+'%')){['pin','count','bri'].forEach(i=>edited.delete(i));refresh();}};
+document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>post('/sim',{m:b.dataset.sim},$('simMsg'),b.dataset.sim==='c'?'הדימוי נוקה':'מוזרקת התרעה '+b.textContent+' ל־12 שניות'));
+$('saveUpd').onclick=async()=>{if(await post('/savedev',{upd_int:$('upd').value},$('updMsg'),'נשמר')){edited.delete('upd');refresh();}};
+$('checkUpd').onclick=async e=>{const b=e.target,m=$('updMsg'),c0=((st||{}).ota||{}).checks||0;b.disabled=true;m.textContent='בודק…';
+  try{if(!(await req('/updcheck',{x:1})).ok)throw 0;let done=0;
+    for(let i=0;i<45&&!done;i++){await sleep(1000);let s;try{s=await (await req('/status')).json();}catch(e){m.textContent='ייתכן שמתקין עדכון. אל תנתקו את החשמל.';continue;}
+      const o=s.ota;if(o.checks>c0){done=1;m.textContent=o.updating?'מתקין גרסה '+o.latest+'…':o.last_error?'שגיאה: '+o.last_error:o.latest===o.current?'הגרסה מעודכנת':'זמינה גרסה '+o.latest;}}
+    if(!done)m.textContent='הבדיקה לא הסתיימה בזמן';}catch(e){m.textContent='הבדיקה נכשלה';}b.disabled=false;};
+// live log: 1 s short-poll of /logs.json?since=<seq>
+let seq=0,paused=false;
+async function pollLog(){if(paused)return;let d;try{d=await (await req('/logs.json?since='+seq)).json();}catch(e){return;}
+  const v=$('log'),bottom=v.scrollTop+v.clientHeight>=v.scrollHeight-4;
+  if(d.dropped>0)v.append('… '+d.dropped+' lines dropped …\n');
+  for(const l of d.lines||[])v.append('['+l.t+'ms] '+l.lv+' '+(l.tag?l.tag+': ':'')+l.msg+'\n');
+  while(v.childNodes.length>300)v.firstChild.remove();
+  if(typeof d.seq==='number')seq=d.seq;if(bottom)v.scrollTop=v.scrollHeight;}
+$('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'המשך':'השהיה';e.target.setAttribute('aria-pressed',paused);if(!paused)pollLog();};
+$('clear').onclick=async()=>{if(await post('/logclear',{x:1},$('logMsg'),'הלוג נוקה')){$('log').textContent='';}};
+twoTap($('restart'),'לחצו שוב להפעלה מחדש',()=>post('/restart',{x:1},$('actMsg'),'מופעל מחדש…'));
+twoTap($('reset'),'לחצו שוב כדי למחוק הכול',()=>post('/reset',{x:1},$('actMsg'),'נמחק. המנורה מופעלת מחדש…'));
+refresh();setInterval(()=>{if(!document.hidden)refresh();},3000);
+pollLog();setInterval(()=>{if(!document.hidden)pollLog();},1000);
+)JS";
 
 const char UI_JS[] PROGMEM = R"JS('use strict';
 const view=document.getElementById('view'),nav=document.getElementById('nav');

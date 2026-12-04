@@ -22,6 +22,9 @@ enum class LedMode {
 namespace led {
 
 void begin(int pin, int count, int briPercent);
+// Test values from the web page: undone automatically when the override that
+// follows (overrideFor) ends, or by the next begin().
+void beginTemporary(int pin, int count, int briPercent);
 void setMode(LedMode m);
 LedMode mode();
 
