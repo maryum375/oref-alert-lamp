@@ -57,6 +57,25 @@ void paintAll(uint32_t color) {
   strip->show();
 }
 
+// The DevKitC-1's own RGB LED (PIN_RGB_LED, GPIO 8) is not part of the lamp.
+// Left undriven, its data pin floats and the LED can latch a random colour from
+// noise (seen as a bright green board LED). Blank it once, then hold the pin low.
+void quietBoardLed() {
+#ifdef PIN_RGB_LED
+  if (g_pin == PIN_RGB_LED) return;  // the lamp itself is wired there
+  static bool blanked = false;
+  if (!blanked) {
+    Adafruit_NeoPixel board(1, PIN_RGB_LED, NEO_GRB + NEO_KHZ800);
+    board.begin();
+    board.clear();
+    board.show();
+    blanked = true;
+  }  // the destructor releases the RMT channel; the strip re-claims it on its next show()
+  pinMode(PIN_RGB_LED, OUTPUT);
+  digitalWrite(PIN_RGB_LED, LOW);
+#endif
+}
+
 }  // namespace
 
 namespace led {
@@ -78,6 +97,7 @@ void start(int pin, int count, int briPercent, bool flash) {
   strip->setBrightness(g_bri);
   strip->clear();
   strip->show();
+  quietBoardLed();
 
   g_shownOnce = false;   // force the next update() to repaint the new driver
   g_bootFlash = flash;   // white flash proves the LED path works
