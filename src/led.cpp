@@ -58,21 +58,15 @@ void paintAll(uint32_t color) {
 }
 
 // The DevKitC-1's own RGB LED (PIN_RGB_LED, GPIO 8) is not part of the lamp.
-// Left undriven, its data pin floats and the LED can latch a random colour from
-// noise (seen as a bright green board LED). Blank it once, then hold the pin low.
+// Any edge on its data pin is read as colour bits, and WS2812 takes green first,
+// so a glitch leaves it green. Releasing an RMT channel from GPIO 8 makes such a
+// glitch (v0.5.10 did exactly that, through a temporary Adafruit_NeoPixel).
+// The core's rgbLedWrite() keeps its own RMT channel attached to GPIO 8 with
+// the line idling low, and a repeat call only re-sends the frame.
 void quietBoardLed() {
 #ifdef PIN_RGB_LED
   if (g_pin == PIN_RGB_LED) return;  // the lamp itself is wired there
-  static bool blanked = false;
-  if (!blanked) {
-    Adafruit_NeoPixel board(1, PIN_RGB_LED, NEO_GRB + NEO_KHZ800);
-    board.begin();
-    board.clear();
-    board.show();
-    blanked = true;
-  }  // the destructor releases the RMT channel; the strip re-claims it on its next show()
-  pinMode(PIN_RGB_LED, OUTPUT);
-  digitalWrite(PIN_RGB_LED, LOW);
+  rgbLedWrite(PIN_RGB_LED, 0, 0, 0);
 #endif
 }
 
