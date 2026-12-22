@@ -88,7 +88,7 @@ void poll() {
   if (code != HTTP_CODE_OK) {
     failCount++;
     LOGW(TAG, "poll failed: HTTP " + String(code) + " (" + http.errorToString(code) +
-              "), keeping previous state");
+              ") after " + String(lastLatency) + " ms, keeping previous state");
     http.end();
     return;  // keep previous state
   }

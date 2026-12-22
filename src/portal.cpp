@@ -129,6 +129,7 @@ String buildStatusJson() {
   doc["led_count"] = g_settings.ledCount;
   doc["led_bri"] = g_settings.ledBri;
   doc["update_interval"] = g_settings.updateIntervalSec;
+  doc["wifi_sleep"] = (int)WiFi.getSleep();  // 1 = modem power save on (core default)
   doc["log_level"] = g_settings.logLevel;
   doc["heap"] = ESP.getFreeHeap();
   doc["uptime_s"] = millis() / 1000;

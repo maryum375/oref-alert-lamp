@@ -57,27 +57,6 @@ void paintAll(uint32_t color) {
   strip->show();
 }
 
-// The DevKitC-1's own RGB LED (PIN_RGB_LED, GPIO 8) is not part of the lamp.
-// Any edge on its data pin is read as colour bits, and WS2812 takes green first,
-// so a glitch leaves it green. Releasing an RMT channel from GPIO 8 makes such a
-// glitch (v0.5.10 did exactly that, through a temporary Adafruit_NeoPixel).
-// The core's rgbLedWrite() keeps its own RMT channel attached to GPIO 8 with
-// the line idling low, and a repeat call only re-sends the frame.
-// GPIO 8 is a strapping pin and is pulled HIGH until the RMT claims it, so the
-// first frame starts with no reset gap: the LED counts the high-to-low edge as
-// an extra "1", shifts the black frame by one bit and shows green 128 (v0.5.11
-// left the board LED bright green). The first frame only resynchronises the
-// LED; the second, after a reset gap with the line low, really blanks it.
-void quietBoardLed() {
-#ifdef PIN_RGB_LED
-  if (g_pin == PIN_RGB_LED) return;  // the lamp itself is wired there
-  for (int i = 0; i < 2; i++) {
-    rgbLedWrite(PIN_RGB_LED, 0, 0, 0);
-    delayMicroseconds(400);  // > 280 us WS2812B reset: latch with the line low
-  }
-#endif
-}
-
 }  // namespace
 
 namespace led {
@@ -99,7 +78,6 @@ void start(int pin, int count, int briPercent, bool flash) {
   strip->setBrightness(g_bri);
   strip->clear();
   strip->show();
-  quietBoardLed();
 
   g_shownOnce = false;   // force the next update() to repaint the new driver
   g_bootFlash = flash;   // white flash proves the LED path works
