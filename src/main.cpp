@@ -11,6 +11,7 @@
 #include "portal.h"
 #include "settings.h"
 #include "version.h"
+#include "wifi_diag.h"
 
 // ──────────────────────────────────────────────
 // Hardware / behaviour constants
@@ -183,6 +184,7 @@ void setup() {
       if (!ok) LOGW(TAG_CFG, "WARNING: region '" + r + "' is not in the official list and will never match!");
     }
 
+  wifidiag::begin();  // before WiFi starts, so the first association is seen too
   led::begin(g_settings.ledPin, g_settings.ledCount, g_settings.ledBri);
   led::update();  // boot flash proves the LED wiring works
 
@@ -210,6 +212,7 @@ void setup() {
 void loop() {
   handleSerial();
   led::update();
+  wifidiag::tick();
 
   if (portal::active()) {
     portal::tick();

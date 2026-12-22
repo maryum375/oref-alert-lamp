@@ -197,7 +197,7 @@ function row(k,v,cls){const r=document.createElement('div');r.className='row kv'
   const b=document.createElement('b');b.textContent=v;if(cls)b.className=cls;b.dir='auto';r.append(a,b);return r;}
 async function refresh(){
   try{st=await (await req('/status')).json();}catch(e){$('kv').replaceChildren(row('מצב','אין תשובה מהמנורה','err'));return;}
-  const a=st.alerts||{},o=st.ota||{};
+  const a=st.alerts||{},o=st.ota||{},wd=st.wifi_diag||{};
   const alert=a.primary?'התרעה ראשית':a.secondary?'התרעה משנית':a.prewarning?'התרעה מקדימה':'אין';
   $('kv').replaceChildren(
     row('גרסה',st.version),row('זמן פעולה',up(st.uptime_s)),row('מצב עבודה',st.mode==='portal'?'נקודת גישה פתוחה':'רגיל'),
@@ -205,6 +205,8 @@ async function refresh(){
     row('נתונים מפיקוד העורף',a.data_ok?'תקין · לפני '+ago(a.last_success_ms_ago):'אין נתונים',a.data_ok?'ok':'err'),
     row('בדיקות / כשלים',a.polls+' / '+a.fails+' · HTTP '+a.http),row('התרעה',alert+(a.sim?' (בדיקה)':''),a.primary||a.secondary||a.prewarning?'err':''),
     row('עדכון',o.updating?'מתקין '+o.latest:o.last_error?'שגיאה: '+o.last_error:(o.latest||'?')+(o.latest&&o.latest!==o.current?' זמין':' · מעודכן'),o.last_error?'err':''),
+    row('נקודת גישה',wd.bssid?wd.bssid+' · ערוץ '+wd.channel+(wd.ap_changes?' · החלפות '+wd.ap_changes:''):'-'),
+    row('ניתוקי WiFi',(wd.disconnects||0)+(wd.last_reason?' · אחרון: '+wd.last_reason_name+' לפני '+ago(wd.last_disconnect_ms_ago):'')+' · beacon timeouts '+(wd.beacon_timeouts||0),wd.disconnects||wd.beacon_timeouts?'err':''),
     row('זיכרון פנוי',Math.round(st.heap/1024)+' KB'));
   $('raw').textContent=JSON.stringify(st,null,1);
   fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);fill('upd',st.update_interval);
