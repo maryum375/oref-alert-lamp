@@ -136,6 +136,12 @@ const char DEV_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <div class="muted" role="status" id="simMsg"></div>
 </section>
 
+<section class="card" aria-labelledby="h-wev">
+<h2 id="h-wev">היסטוריית WiFi</h2>
+<div class="muted">20 האירועים האחרונים מאז ההפעלה. נמחקת בהפעלה מחדש.</div>
+<div id="wev"></div>
+</section>
+
 <section class="card" aria-labelledby="h-wifi">
 <h2 id="h-wifi">חיסכון בחשמל ב־WiFi</h2>
 <div class="f" id="wsLabel">כבוי: הרדיו ער תמיד וצורך יותר חשמל. לבדיקת ניתוקים בלבד.</div>
@@ -206,9 +212,14 @@ async function refresh(){
     row('בדיקות / כשלים',a.polls+' / '+a.fails+' · HTTP '+a.http),row('התרעה',alert+(a.sim?' (בדיקה)':''),a.primary||a.secondary||a.prewarning?'err':''),
     row('עדכון',o.updating?'מתקין '+o.latest:o.last_error?'שגיאה: '+o.last_error:(o.latest||'?')+(o.latest&&o.latest!==o.current?' זמין':' · מעודכן'),o.last_error?'err':''),
     row('נקודת גישה',wd.bssid?wd.bssid+' · ערוץ '+wd.channel+(wd.ap_changes?' · החלפות '+wd.ap_changes:''):'-'),
-    row('ניתוקי WiFi',(wd.disconnects||0)+(wd.last_reason?' · אחרון: '+wd.last_reason_name+' לפני '+ago(wd.last_disconnect_ms_ago):'')+' · beacon timeouts '+(wd.beacon_timeouts||0),wd.disconnects||wd.beacon_timeouts?'err':''),
+    row('ניתוקי WiFi',(wd.disconnects||0)+' (יציאות יזומות '+(wd.leaves||0)+')'+(wd.last_reason?' · אחרון: '+wd.last_reason_name+' לפני '+ago(wd.last_disconnect_ms_ago):'')+' · beacon timeouts '+(wd.beacon_timeouts||0),wd.disconnects||wd.beacon_timeouts?'err':''),
     row('זיכרון פנוי',Math.round(st.heap/1024)+' KB'));
   $('raw').textContent=JSON.stringify(st,null,1);
+  const KN={disconnect:'ניתוק',associated:'התחברות',beacon_timeout:'אבדו אותות',ap_change:'החלפת נקודת גישה'};
+  const ev=(wd.events||[]).slice().reverse();
+  $('wev').replaceChildren(...(ev.length?ev.map(e=>row(KN[e.kind]||e.kind,
+    'לפני '+ago(e.ago_ms)+(e.reason_name?' · '+e.reason_name:'')+(e.channel?' · ערוץ '+e.channel:'')+(e.rssi?' · '+e.rssi+' dBm':'')+(e.bssid?' · '+e.bssid:''),
+    e.kind==='disconnect'||e.kind==='beacon_timeout'?'err':'')):[row('אין אירועים','')]));
   fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);fill('upd',st.update_interval);
   if(st.log_level!==lvl){lvl=st.log_level;drawLvl();}
   const w=st.wifi_sleep?1:0;if(w!==ws){ws=w;drawWs();}

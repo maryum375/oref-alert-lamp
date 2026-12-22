@@ -20,7 +20,7 @@ const int BOOT_BTN_PIN = 9;           // "BOOT" button on the C6-DevKitC-1, acti
                                       // Hold it while resetting → open the portal
                                       // without erasing the stored configuration.
 const uint32_t WIFI_TIMEOUT_MS = 20000;   // give up joining after 20 s → portal
-const uint32_t WIFI_RETRY_MS = 15000;     // retry interval while disconnected
+const uint32_t WIFI_RETRY_MS = 30000;     // fallback reconnect if the core's own retry stalls
 const uint32_t WIFI_DOWN_TO_PORTAL_MS = 120000;  // unreachable for 2 min → portal
 const uint32_t STATUS_MS = 10000;
 // Portal opened because WiFi failed: keep trying the saved network.
@@ -241,22 +241,33 @@ void loop() {
 
   // ── RUNNING ──
   if (state == State::RUNNING && WiFi.status() != WL_CONNECTED) {
-    if (!disconnectedSince) disconnectedSince = now;
+    if (!disconnectedSince) {
+      disconnectedSince = now ? now : 1;
+      lastWifiRetryAt = now;  // the first fallback waits a full WIFI_RETRY_MS
+      LOGW(TAG_WIFI, "lost - the core is reconnecting");
+    }
 
     if (now - disconnectedSince > WIFI_DOWN_TO_PORTAL_MS) {
       startPortal("WiFi unreachable for 2 minutes", true);
       return;
     }
 
+    // The core's auto-reconnect retries by itself. Forcing WiFi.reconnect()
+    // as well used to cancel its attempt halfway, and added an ASSOC_LEAVE that
+    // hid the real reason. Only step in when the core has stopped (it gives up
+    // on some reasons, e.g. a refused association).
     if (now - lastWifiRetryAt > WIFI_RETRY_MS) {
       lastWifiRetryAt = now;
-      LOGW(TAG_WIFI, "lost – reconnecting…");
+      LOGW(TAG_WIFI, "still down after " + String((now - disconnectedSince) / 1000) +
+                         " s - forcing a reconnect");
       WiFi.reconnect();
     }
     led::setMode(alerts::lampMode());  // an alert still being held, else steady orange
     return;
   }
-  if (disconnectedSince) LOGI(TAG_WIFI, "reconnected, IP " + WiFi.localIP().toString());
+  if (disconnectedSince)
+    LOGI(TAG_WIFI, "reconnected after " + String((now - disconnectedSince) / 1000) +
+                       " s, IP " + WiFi.localIP().toString());
   disconnectedSince = 0;
 
   portal::runtimeTick();
