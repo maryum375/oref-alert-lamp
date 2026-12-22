@@ -30,6 +30,10 @@ struct Settings {
   // everything): 0 = ERROR, 1 = WARN, 2 = INFO (default), 3 = DEBUG.
   int logLevel = 2;
 
+  // Wi-Fi modem sleep (the core default, much lower idle draw). /dev can turn it
+  // off to test whether it causes lost packets; on keeps battery use possible.
+  bool wifiSleep = true;
+
   bool hasWifi() const { return ssid.length() > 0; }
   bool hasAreas() const {
     return !primary.empty() || !secondary.empty() || !regionP.empty() || !regionS.empty();

@@ -136,6 +136,13 @@ const char DEV_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <div class="muted" role="status" id="simMsg"></div>
 </section>
 
+<section class="card" aria-labelledby="h-wifi">
+<h2 id="h-wifi">חיסכון בחשמל ב־WiFi</h2>
+<div class="f" id="wsLabel">כבוי: הרדיו ער תמיד וצורך יותר חשמל. לבדיקת ניתוקים בלבד.</div>
+<div class="two" role="group" aria-labelledby="wsLabel" id="ws"></div>
+<div class="muted" role="status" id="wsMsg"></div>
+</section>
+
 <section class="card" aria-labelledby="h-upd">
 <h2 id="h-upd">עדכוני קושחה</h2>
 <label class="f">מרווח בדיקה בשניות (0 = כבוי, מינימום 60)<input id="upd" type="number" inputmode="numeric" min="0" max="86400"></label>
@@ -183,7 +190,7 @@ function twoTap(b,second,run){const first=b.textContent;let armed=0;
 const edited=new Set();
 for(const id of['pin','count','bri','upd'])$(id).addEventListener('input',()=>edited.add(id));
 const fill=(id,v)=>{if(!edited.has(id)&&document.activeElement!==$(id))$(id).value=v;};
-const LV=['ERROR','WARN','INFO','DEBUG'];let st=null,lvl=-1;
+const LV=['ERROR','WARN','INFO','DEBUG'];let st=null,lvl=-1,ws=-1;
 function ago(ms){const s=Math.round(ms/1000);return s<60?s+' שניות':s<3600?Math.round(s/60)+' דקות':Math.round(s/3600)+' שעות';}
 function up(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' ימים ':'')+h+' שעות '+m+' דקות';}
 function row(k,v,cls){const r=document.createElement('div');r.className='row kv';const a=document.createElement('span');a.className='muted';a.textContent=k;
@@ -202,10 +209,14 @@ async function refresh(){
   $('raw').textContent=JSON.stringify(st,null,1);
   fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);fill('upd',st.update_interval);
   if(st.log_level!==lvl){lvl=st.log_level;drawLvl();}
+  const w=st.wifi_sleep?1:0;if(w!==ws){ws=w;drawWs();}
 }
 function drawLvl(){$('lvl').replaceChildren(...LV.map((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;
   b.setAttribute('aria-pressed',i===lvl);if(i===lvl)b.className='on';
   b.onclick=async()=>{if(await post('/savedev',{loglevel:i},$('logMsg'),'רמת התיעוד נשמרה: '+n)){lvl=i;drawLvl();}};return b;}));}
+function drawWs(){$('ws').replaceChildren(...[['פועל',1],['כבוי',0]].map(([n,v])=>{const b=document.createElement('button');b.type='button';b.textContent=n;
+  b.setAttribute('aria-pressed',v===ws);if(v===ws)b.className='on';
+  b.onclick=async()=>{if(await post('/savedev',{wsleep:v},$('wsMsg'),'חיסכון בחשמל: '+n)){ws=v;drawWs();}};return b;}));}
 const led=()=>({pin:$('pin').value,count:$('count').value,bri:$('bri').value});
 document.querySelectorAll('[data-test]').forEach(b=>b.onclick=()=>post('/test?'+new URLSearchParams({m:b.dataset.test,...led()}),null,$('ledMsg'),'בודק: '+b.textContent));
 $('saveLed').onclick=async()=>{const v=led();

@@ -319,9 +319,14 @@ void handleSaveDev() {
   if ((*g_srv).arg("loglevel").length()) {
     g_settings.logLevel = constrain((*g_srv).arg("loglevel").toInt(), 0, 3);
   }
+  if ((*g_srv).arg("wsleep").length()) g_settings.wifiSleep = (*g_srv).arg("wsleep") != "0";
   if (!saveOrRevert(old)) return;
   logger::setLevel((logger::Level)g_settings.logLevel);
-  led::begin(g_settings.ledPin, g_settings.ledCount, g_settings.ledBri);
+  if (g_settings.wifiSleep != old.wifiSleep) WiFi.setSleep(g_settings.wifiSleep);
+  // only restart the ring (and its white flash) when an LED field changed
+  if (g_settings.ledPin != old.ledPin || g_settings.ledCount != old.ledCount ||
+      g_settings.ledBri != old.ledBri)
+    led::begin(g_settings.ledPin, g_settings.ledCount, g_settings.ledBri);
   LOGI(TAG, "dev settings saved: " + cfg::dump());
   (*g_srv).send(200, "text/plain; charset=utf-8", "נשמר");
 }
@@ -465,6 +470,7 @@ void begin() {
   if (runtimeOn) { runtimeWeb.stop(); runtimeOn = false; }
   g_srv = &web;  // handlers dispatch on the portal server while the AP is up
   LOGI(TAG, "starting configuration access point…");
+  WiFi.setSleep(g_settings.wifiSleep);
   WiFi.mode(WIFI_AP_STA);  // STA stays available for /scan and /connect
   WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
   WiFi.softAP(AP_SSID);

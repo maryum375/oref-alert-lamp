@@ -49,6 +49,8 @@ uint32_t recoveredSince = 0;
 
 void startWifi() {
   LOGI(TAG_WIFI, "connecting to '" + g_settings.ssid + "' …");
+  // Stored by the core and re-applied on every STA start (portal AP+STA too).
+  WiFi.setSleep(g_settings.wifiSleep);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(g_settings.ssid.c_str(), g_settings.pass.c_str());

@@ -87,6 +87,7 @@ void load() {
   g_settings.ledBri    = prefs.getInt("led_bri", g_settings.ledBri);
   g_settings.updateIntervalSec = prefs.getInt("upd_int", g_settings.updateIntervalSec);
   g_settings.logLevel          = prefs.getInt("loglvl", g_settings.logLevel);
+  g_settings.wifiSleep         = prefs.getBool("wsleep", g_settings.wifiSleep);
   prefs.end();
 
   if (g_settings.ledCount < 1) g_settings.ledCount = 1;
@@ -119,6 +120,7 @@ bool save() {
   ok &= prefs.putInt("led_bri", g_settings.ledBri) > 0;
   ok &= prefs.putInt("upd_int", g_settings.updateIntervalSec) > 0;
   ok &= prefs.putInt("loglvl", g_settings.logLevel) > 0;
+  ok &= prefs.putBool("wsleep", g_settings.wifiSleep) > 0;
   prefs.end();
   return ok;
 }
@@ -147,7 +149,8 @@ String dump() {
                " secondary=" + String(g_settings.secondary.size()) + " regions=" +
                String(g_settings.regionP.size() + g_settings.regionS.size()) + " led=GPIO" +
                String(g_settings.ledPin) + "x" + String(g_settings.ledCount) + "@" +
-               String(g_settings.ledBri) + "% log=" + LEVEL_NAMES[ll];
+               String(g_settings.ledBri) + "% log=" + LEVEL_NAMES[ll] +
+               " wifi_sleep=" + (g_settings.wifiSleep ? "on" : "off");
   return out;  // never includes the password
 }
 
