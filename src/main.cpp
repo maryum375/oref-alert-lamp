@@ -184,6 +184,7 @@ void setup() {
       if (!ok) LOGW(TAG_CFG, "WARNING: region '" + r + "' is not in the official list and will never match!");
     }
 
+  ota::begin();       // signature self-test; is this image on trial after an update?
   wifidiag::begin();  // before WiFi starts, so the first association is seen too
   led::begin(g_settings.ledPin, g_settings.ledCount, g_settings.ledBri);
   led::update();  // boot flash proves the LED wiring works
@@ -213,6 +214,7 @@ void loop() {
   handleSerial();
   led::update();
   wifidiag::tick();
+  ota::healthTick();  // keep or roll back a freshly installed update
 
   if (portal::active()) {
     portal::tick();
@@ -272,9 +274,10 @@ void loop() {
 
   portal::runtimeTick();
   alerts::tick();
-  ota::tick();   // may block for the duration of a download, then reboot
-                 // (it drives LedMode::UPDATING itself and aborts on alerts)
-  led::setMode(alerts::lampMode());
+  ota::tick();   // starts a background check; a download no longer blocks polling
+  LedMode m = alerts::lampMode();
+  if (m == LedMode::OFF && ota::installing()) m = LedMode::UPDATING;  // alerts and no-data win
+  led::setMode(m);
 
   if (now - lastStatusAt >= STATUS_MS) {
     lastStatusAt = now;

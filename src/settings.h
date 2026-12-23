@@ -24,7 +24,7 @@ struct Settings {
   int ledCount = 1;
   int ledBri   = 40;    // percent, clamped by a power budget for long strips
 
-  int updateIntervalSec = 120;  // GitHub release check interval; 0 = never
+  int updateIntervalSec = 1800;  // GitHub release check interval (s); 0 = never. Set on /dev
 
   // Log capture filter for the /dev page ring buffer (serial always gets
   // everything): 0 = ERROR, 1 = WARN, 2 = INFO (default), 3 = DEBUG.

@@ -4,3 +4,7 @@ tools/districts_heb.json
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# OTA signing: only the public key belongs in the repo
+*-key.pem
+*.key

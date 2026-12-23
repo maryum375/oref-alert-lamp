@@ -60,28 +60,52 @@ int readCat(JsonObject alert) {
 void processAlert(JsonObject alert, bool& p, bool& s, bool& pre);
 void processPayload(String payload);
 
-void poll() {
-  pollCount++;
+// One TLS connection, kept open between polls (oref answers keep-alive).
+// A new handshake every 3 s cost ~350 ms of radio time per poll.
+WiFiClientSecure tlsClient;
+HTTPClient http;
+bool httpReady = false;
+uint32_t tlsConnects = 0;   // new connections opened (the rest of the polls reused one)
 
-  WiFiClientSecure client;
-  client.setInsecure();  // TODO: pin the oref root CA instead of skipping verification
-
-  HTTPClient http;
+// GET once. `reused` = the request went out on a connection that was already open.
+int request(bool& reused) {
+  if (!httpReady) {
+    tlsClient.setInsecure();  // TODO: pin the oref root CA instead of skipping verification
+    tlsClient.setHandshakeTimeout(10);  // the default is 120 s
+    http.setReuse(true);
+    http.setUserAgent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    http.setTimeout(HTTP_TIMEOUT_MS);
+    // oref has changed the path casing before and answers 302 for the old one.
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    httpReady = true;
+  }
+  reused = tlsClient.connected();
+  if (!reused) tlsConnects++;
   String url = String(ALERTS_URL) + "?t=" + String(millis());  // cache buster
-  http.begin(client, url);
+  http.begin(tlsClient, url);
   http.addHeader("Referer", REFERER);
   http.addHeader("X-Requested-With", "XMLHttpRequest");
   http.addHeader("Accept", "application/json, text/plain, */*");
   http.addHeader("Cache-Control", "no-cache");
-  http.setUserAgent(
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-  http.setTimeout(HTTP_TIMEOUT_MS);
-  // oref has changed the path casing before and answers 302 for the old one.
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  return http.GET();
+}
+
+void poll() {
+  pollCount++;
 
   uint32_t t0 = millis();
-  int code = http.GET();
+  bool reused = false;
+  int code = request(reused);
+  if (code < 0 && reused) {
+    // The server or the network may have dropped the idle connection without
+    // our side noticing. That is not a failed poll yet: retry on a new one.
+    http.end();
+    tlsClient.stop();
+    LOGD(TAG, "kept-open connection failed (" + http.errorToString(code) + "), reconnecting");
+    code = request(reused);
+  }
   lastCode = code;
   lastLatency = millis() - t0;
 
@@ -90,11 +114,12 @@ void poll() {
     LOGW(TAG, "poll failed: HTTP " + String(code) + " (" + http.errorToString(code) +
               ") after " + String(lastLatency) + " ms, keeping previous state");
     http.end();
+    tlsClient.stop();  // start the next poll on a fresh connection
     return;  // keep previous state
   }
 
   String payload = http.getString();
-  http.end();
+  http.end();  // keeps the connection open unless the server asked to close it
 
   lastPayloadBytes = payload.length();
   lastParseOk = false;
@@ -289,6 +314,7 @@ String status() {
   doc["http"] = lastCode;
   doc["latency_ms"] = lastLatency;
   doc["payload_bytes"] = lastPayloadBytes;
+  doc["tls_connects"] = tlsConnects;
   doc["parse_ok"] = lastParseOk;
   doc["last_success_ms_ago"] = lastSuccessAt ? (millis() - lastSuccessAt) : 0;
   doc["ever_ok"] = everOk;

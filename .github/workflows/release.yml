@@ -49,8 +49,31 @@ jobs:
           mkdir -p dist
           cp .pio/build/esp32-c6-devkitc-1/firmware.bin dist/firmware.bin
 
+      # Lamps from v0.5.17 on install only images signed with this key:
+      # ECDSA-SHA256 over the image bytes followed by the tag name.
+      - name: Sign firmware
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          if [ -z "$OTA_SIGNING_KEY" ]; then
+            echo "::error::The OTA_SIGNING_KEY secret is missing; lamps would refuse this release"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$OTA_SIGNING_KEY" > "$RUNNER_TEMP/ota-key.pem"
+          { cat dist/firmware.bin; printf '%s' "$GITHUB_REF_NAME"; } \
+            | openssl dgst -sha256 -sign "$RUNNER_TEMP/ota-key.pem" -out dist/firmware.bin.sig
+          rm -f "$RUNNER_TEMP/ota-key.pem"
+          # The key must match the public key built into the firmware.
+          { cat dist/firmware.bin; printf '%s' "$GITHUB_REF_NAME"; } \
+            | openssl dgst -sha256 -verify tools/ota_signing_pub.pem -signature dist/firmware.bin.sig
+          grep -qF "$(sed -n 2p tools/ota_signing_pub.pem)" src/ota_key.h || {
+            echo "::error::src/ota_key.h does not hold tools/ota_signing_pub.pem"; exit 1; }
+
       - name: Upload to release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/firmware.bin
+          files: |
+            dist/firmware.bin
+            dist/firmware.bin.sig
           generate_release_notes: true

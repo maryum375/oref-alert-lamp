@@ -151,7 +151,14 @@ const char DEV_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
 <section class="card" aria-labelledby="h-upd">
 <h2 id="h-upd">עדכוני קושחה</h2>
-<label class="f">מרווח בדיקה בשניות (0 = כבוי, מינימום 60)<input id="upd" type="number" inputmode="numeric" min="0" max="86400"></label>
+<label class="f">תדירות בדיקה לעדכונים<select id="upd">
+<option value="120">כל 2 דקות (פיתוח)</option>
+<option value="600">כל 10 דקות</option>
+<option value="1800">כל 30 דקות (מומלץ)</option>
+<option value="3600">כל שעה</option>
+<option value="21600">כל 6 שעות</option>
+<option value="0">כבוי (בדיקה ידנית בלבד)</option>
+</select></label>
 <div class="two">
 <button type="button" id="saveUpd">שמירה</button>
 <button type="button" id="checkUpd">בדיקה עכשיו</button>
@@ -194,7 +201,7 @@ function twoTap(b,second,run){const first=b.textContent;let armed=0;
   b.onclick=()=>{if(!armed){armed=1;b.textContent=second;setTimeout(()=>{armed=0;b.textContent=first;},5000);return;}armed=0;b.textContent=first;run();};}
 // fields the user has touched are never overwritten by the status refresh
 const edited=new Set();
-for(const id of['pin','count','bri','upd'])$(id).addEventListener('input',()=>edited.add(id));
+for(const id of['pin','count','bri','upd'])$(id).addEventListener(id==='upd'?'change':'input',()=>edited.add(id));
 const fill=(id,v)=>{if(!edited.has(id)&&document.activeElement!==$(id))$(id).value=v;};
 const LV=['ERROR','WARN','INFO','DEBUG'];let st=null,lvl=-1,ws=-1;
 function ago(ms){const s=Math.round(ms/1000);return s<60?s+' שניות':s<3600?Math.round(s/60)+' דקות':Math.round(s/3600)+' שעות';}
@@ -211,6 +218,7 @@ async function refresh(){
     row('נתונים מפיקוד העורף',a.data_ok?'תקין · לפני '+ago(a.last_success_ms_ago):'אין נתונים',a.data_ok?'ok':'err'),
     row('בדיקות / כשלים',a.polls+' / '+a.fails+' · HTTP '+a.http),row('התרעה',alert+(a.sim?' (בדיקה)':''),a.primary||a.secondary||a.prewarning?'err':''),
     row('עדכון',o.updating?'מתקין '+o.latest:o.last_error?'שגיאה: '+o.last_error:(o.latest||'?')+(o.latest&&o.latest!==o.current?' זמין':' · מעודכן'),o.last_error?'err':''),
+    row('חתימת עדכונים',(o.sig_selftest?'בדיקה עצמית תקינה':'הבדיקה העצמית נכשלה')+(o.trial?' · גרסה בתקופת ניסיון':'')+(o.last_verify?' · '+o.last_verify:''),o.sig_selftest?'':'err'),
     row('נקודת גישה',wd.bssid?wd.bssid+' · ערוץ '+wd.channel+(wd.ap_changes?' · החלפות '+wd.ap_changes:''):'-'),
     row('ניתוקי WiFi',(wd.disconnects||0)+' (יציאות יזומות '+(wd.leaves||0)+')'+(wd.last_reason?' · אחרון: '+wd.last_reason_name+' לפני '+ago(wd.last_disconnect_ms_ago):'')+' · beacon timeouts '+(wd.beacon_timeouts||0),wd.disconnects||wd.beacon_timeouts?'err':''),
     row('זיכרון פנוי',Math.round(st.heap/1024)+' KB'));
@@ -220,7 +228,7 @@ async function refresh(){
   $('wev').replaceChildren(...(ev.length?ev.map(e=>row(KN[e.kind]||e.kind,
     'לפני '+ago(e.ago_ms)+(e.reason_name?' · '+e.reason_name:'')+(e.channel?' · ערוץ '+e.channel:'')+(e.rssi?' · '+e.rssi+' dBm':'')+(e.bssid?' · '+e.bssid:''),
     e.kind==='disconnect'||e.kind==='beacon_timeout'?'err':'')):[row('אין אירועים','')]));
-  fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);fill('upd',st.update_interval);
+  fill('pin',st.led_pin);fill('count',st.led_count);fill('bri',st.led_bri);{const u=$('upd'),v=String(st.update_interval);if(![...u.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent='כל '+v+' שניות';u.append(o);}fill('upd',v);}
   if(st.log_level!==lvl){lvl=st.log_level;drawLvl();}
   const w=st.wifi_sleep?1:0;if(w!==ws){ws=w;drawWs();}
 }
@@ -240,7 +248,7 @@ $('saveUpd').onclick=async()=>{if(await post('/savedev',{upd_int:$('upd').value}
 $('checkUpd').onclick=async e=>{const b=e.target,m=$('updMsg'),c0=((st||{}).ota||{}).checks||0;b.disabled=true;m.textContent='בודק…';
   try{if(!(await req('/updcheck',{x:1})).ok)throw 0;let done=0;
     for(let i=0;i<45&&!done;i++){await sleep(1000);let s;try{s=await (await req('/status')).json();}catch(e){m.textContent='ייתכן שמתקין עדכון. אל תנתקו את החשמל.';continue;}
-      const o=s.ota;if(o.checks>c0){done=1;m.textContent=o.updating?'מתקין גרסה '+o.latest+'…':o.last_error?'שגיאה: '+o.last_error:o.latest===o.current?'הגרסה מעודכנת':'זמינה גרסה '+o.latest;}}
+      const o=s.ota;if(o.checks>c0&&(!o.busy||o.updating)){done=1;m.textContent=o.updating?'מתקין גרסה '+o.latest+'…':o.last_error?'שגיאה: '+o.last_error:o.latest===o.current?'הגרסה מעודכנת':'זמינה גרסה '+o.latest;}}
     if(!done)m.textContent='הבדיקה לא הסתיימה בזמן';}catch(e){m.textContent='הבדיקה נכשלה';}b.disabled=false;};
 // live log: 1 s short-poll of /logs.json?since=<seq>
 let seq=0,paused=false;

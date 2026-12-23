@@ -406,6 +406,12 @@ void handleUpdCheck() {
   (*g_srv).send(200, "application/json; charset=utf-8", "{\"ok\":true}");
 }
 
+// Download and check the latest release's signature without installing it.
+void handleUpdVerify() {
+  ota::verifyNow();
+  (*g_srv).send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+}
+
 void handleReset() {
   cfg::factoryReset();
   (*g_srv).send(200, "text/html; charset=utf-8",
@@ -454,6 +460,7 @@ static void registerRoutes(WebServer& s) {
   s.on("/saveled", HTTP_POST, handleSaveLed);
   s.on("/reset", HTTP_POST, handleReset);
   s.on("/updcheck", HTTP_POST, handleUpdCheck);
+  s.on("/updverify", HTTP_POST, handleUpdVerify);
   s.on("/test", handleTest);
   // internal page
   s.on("/dev", HTTP_GET, handleDev);
